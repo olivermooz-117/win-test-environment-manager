@@ -64,13 +64,13 @@ Write-Host "=========================================="
 
 # Resolve Python
 if ($IsWindows) {
-    $pythonCommand = Resolve-Application @("py", "python")
+    $pythonCommand = Resolve-Application @("python", "py")
 
     if ($null -eq $pythonCommand) {
         throw "Python or the Python Launcher was not found."
     }
 
-    $pythonPrefix = if ($pythonCommand.Name -eq "py") {
+    $pythonPrefix = if ($pythonCommand.Name -match '^py(\.exe)?$') {
         @("-3")
     }
     else {

@@ -101,7 +101,7 @@ function Get-ToolResult {
 }
 
 $pythonCandidates = if ($IsWindows) {
-    @("py", "python")
+    @("python", "py")
 }
 else {
     @("python3", "python")
