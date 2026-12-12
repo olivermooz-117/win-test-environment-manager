@@ -90,4 +90,56 @@ public sealed class SystemDiagnosticsTests
         Assert.Equal(12000, memory.UsedBytes);
         Assert.Equal(75.0, memory.UsedPercentage);
     }
+
+    [Fact]
+    public void GetMemoryInformation_OnWindows_ReturnsValidNativeMeasurements()
+    {
+        if (!OperatingSystem.IsWindows())
+            return;
+
+        var result = _service.GetMemoryInformation();
+
+        Assert.Equal("Windows GlobalMemoryStatusEx", result.Source);
+        Assert.True(result.TotalBytes > 0);
+        Assert.True(result.AvailableBytes >= 0);
+        Assert.True(result.AvailableBytes <= result.TotalBytes);
+        Assert.InRange(result.UsedPercentage!.Value, 0, 100);
+    }
+
+    [Fact]
+    public async Task GetCpuUsageAsync_OnWindows_ReturnsValidNativeMeasurement()
+    {
+        if (!OperatingSystem.IsWindows())
+            return;
+
+        var result = await _service.GetCpuUsageAsync(
+            TimeSpan.FromMilliseconds(150));
+
+        Assert.NotNull(result);
+        Assert.Equal("Windows GetSystemTimes", result.Source);
+        Assert.InRange(result.UsagePercentage, 0, 100);
+    }
+
+    [Fact]
+    public void GetDiskInformation_OnWindows_ReturnsValidVolumes()
+    {
+        if (!OperatingSystem.IsWindows())
+            return;
+
+        var disks = _service.GetDiskInformation();
+
+        Assert.NotEmpty(disks);
+
+        foreach (var disk in disks)
+        {
+            Assert.True(disk.TotalBytes > 0);
+            Assert.True(disk.AvailableBytes >= 0);
+            Assert.True(disk.AvailableBytes <= disk.TotalBytes);
+
+            Assert.True(
+                SystemDiagnosticsService.IsSupportedDiskFileSystem(
+                    disk.FileSystem));
+        }
+    }
+
 }
