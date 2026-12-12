@@ -238,8 +238,9 @@ public sealed class SystemDiagnosticsService
 
         foreach (var line in content.Split('\n'))
         {
+            // Split on all whitespace, including Windows CRLF characters.
             var parts = line.Split(
-                [' ', '\t'],
+                (char[]?)null,
                 StringSplitOptions.RemoveEmptyEntries);
 
             if (parts.Length < 2)

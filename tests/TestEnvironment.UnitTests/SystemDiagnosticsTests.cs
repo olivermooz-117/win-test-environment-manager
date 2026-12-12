@@ -38,6 +38,23 @@ public sealed class SystemDiagnosticsTests
     }
 
     [Fact]
+    public void ParseLinuxMemoryInfo_HandlesWindowsLineEndings()
+    {
+        const string input =
+            "MemTotal: 16384 kB\r\n" +
+            "MemAvailable: 8192 kB\r\n" +
+            "MemFree: 4096 kB\r\n";
+
+        var result =
+            SystemDiagnosticsService.ParseLinuxMemoryInfo(input);
+
+        Assert.Equal(16 * 1024L * 1024, result.TotalBytes);
+        Assert.Equal(8 * 1024L * 1024, result.AvailableBytes);
+        Assert.Equal(8 * 1024L * 1024, result.UsedBytes);
+        Assert.Equal(50.0, result.UsedPercentage);
+    }
+
+    [Fact]
     public void ParseLinuxMemoryInfo_HandlesMissingValues()
     {
         var result =
