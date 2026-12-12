@@ -1,0 +1,9 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/TestEnvironment.Cli/TestEnvironment.Cli.csproj" />
+    <Project Path="src/TestEnvironment.Core/TestEnvironment.Core.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/TestEnvironment.UnitTests/TestEnvironment.UnitTests.csproj" />
+  </Folder>
+</Solution>
