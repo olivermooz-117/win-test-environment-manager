@@ -1,6 +1,7 @@
-using System.ComponentModel;
 using System.IO;
 using System.Runtime.InteropServices;
+using TestEnvironment.Core.Abstractions;
+using TestEnvironment.Core.Infrastructure;
 using TestEnvironment.Core.Models;
 
 namespace TestEnvironment.Core.Services;
@@ -15,6 +16,16 @@ public sealed class SystemDiagnosticsService
             "ntfs", "ntfs3", "refs",
             "exfat", "vfat", "fat", "fat32"
         };
+
+    private readonly IWindowsDiagnosticsProvider
+        _windowsDiagnosticsProvider;
+
+    public SystemDiagnosticsService(
+        IWindowsDiagnosticsProvider? windowsDiagnosticsProvider = null)
+    {
+        _windowsDiagnosticsProvider =
+            windowsDiagnosticsProvider ?? new WindowsDiagnosticsProvider();
+    }
 
     public HostInformation GetHostInformation()
     {
@@ -62,21 +73,9 @@ public sealed class SystemDiagnosticsService
 
         if (OperatingSystem.IsWindows())
         {
-            if (!TryGetWindowsCpuCounters(out first))
-                return null;
-
-            await Task.Delay(interval, cancellationToken);
-
-            if (!TryGetWindowsCpuCounters(out var next))
-                return null;
-
-            var usage = CalculateCpuUsage(first, next);
-
-            return usage.HasValue
-                ? new CpuUsageInformation(
-                    usage.Value,
-                    "Windows GetSystemTimes")
-                : null;
+            return await GetWindowsCpuUsageAsync(
+                interval,
+                cancellationToken);
         }
 
         return null;
@@ -177,28 +176,42 @@ public sealed class SystemDiagnosticsService
         }
     }
 
-    private static bool TryGetWindowsCpuCounters(
+    internal async Task<CpuUsageInformation?> GetWindowsCpuUsageAsync(
+        TimeSpan samplingInterval,
+        CancellationToken cancellationToken = default)
+    {
+        if (!TryGetWindowsCpuCounters(out var first))
+            return null;
+
+        await Task.Delay(samplingInterval, cancellationToken);
+
+        if (!TryGetWindowsCpuCounters(out var next))
+            return null;
+
+        var usage = CalculateCpuUsage(first, next);
+
+        return usage.HasValue
+            ? new CpuUsageInformation(
+                usage.Value,
+                "Windows GetSystemTimes")
+            : null;
+    }
+
+    private bool TryGetWindowsCpuCounters(
         out CpuCounters counters)
     {
         counters = default;
 
-        if (!GetSystemTimes(
-            out var idle,
-            out var kernel,
-            out var user))
+        if (!_windowsDiagnosticsProvider.TryGetCpuCounters(
+                out var result))
         {
             return false;
         }
 
-        // Windows kernel time includes idle time.
-        var total = kernel.ToUInt64() + user.ToUInt64();
-        var idleValue = idle.ToUInt64();
-
-        if (idleValue > total)
+        if (result.Total == 0 || result.Idle > result.Total)
             return false;
 
-        counters = new CpuCounters(total, idleValue);
-
+        counters = result;
         return true;
     }
 
@@ -314,14 +327,14 @@ public sealed class SystemDiagnosticsService
             && SupportedFileSystems.Contains(fileSystem.Trim());
     }
 
-    private static MemoryInformation GetWindowsMemoryInformation()
+    internal MemoryInformation GetWindowsMemoryInformation()
     {
-        var status = new MemoryStatusEx
-        {
-            Length = (uint)Marshal.SizeOf<MemoryStatusEx>()
-        };
-
-        if (!GlobalMemoryStatusEx(ref status))
+        if (!_windowsDiagnosticsProvider.TryGetMemoryInformation(
+                out var totalBytes,
+                out var availableBytes) ||
+            totalBytes <= 0 ||
+            availableBytes < 0 ||
+            availableBytes > totalBytes)
         {
             return new MemoryInformation(
                 null,
@@ -330,46 +343,8 @@ public sealed class SystemDiagnosticsService
         }
 
         return new MemoryInformation(
-            (long)status.TotalPhysical,
-            (long)status.AvailablePhysical,
+            totalBytes,
+            availableBytes,
             "Windows GlobalMemoryStatusEx");
-    }
-
-    [DllImport("kernel32.dll", SetLastError = true)]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool GetSystemTimes(
-        out NativeFileTime idleTime,
-        out NativeFileTime kernelTime,
-        out NativeFileTime userTime);
-
-    [DllImport("kernel32.dll", SetLastError = true)]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool GlobalMemoryStatusEx(
-        ref MemoryStatusEx buffer);
-
-    [StructLayout(LayoutKind.Sequential)]
-    private struct NativeFileTime
-    {
-        public uint LowDateTime;
-        public uint HighDateTime;
-
-        public readonly ulong ToUInt64()
-        {
-            return ((ulong)HighDateTime << 32) | LowDateTime;
-        }
-    }
-
-    [StructLayout(LayoutKind.Sequential)]
-    private struct MemoryStatusEx
-    {
-        public uint Length;
-        public uint MemoryLoad;
-        public ulong TotalPhysical;
-        public ulong AvailablePhysical;
-        public ulong TotalPageFile;
-        public ulong AvailablePageFile;
-        public ulong TotalVirtual;
-        public ulong AvailableVirtual;
-        public ulong AvailableExtendedVirtual;
     }
 }
